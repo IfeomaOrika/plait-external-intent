@@ -1,0 +1,67 @@
+[
+  {
+    "_note": "SYNTHETIC fixture for offline logic testing only. Company names are illustrative and are NOT real intent results. The live pipeline (python src/pipeline.py) produces real, dated postings from public APIs.",
+    "source": "fixture",
+    "source_id": "fx-000",
+    "company_name": "Example Analytics Co",
+    "title": "Head of Revenue Operations",
+    "url": "https://example.com/jobs/000",
+    "published_at": "2026-07-10T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-001",
+    "company_name": "Example Analytics Co",
+    "title": "Analytics Engineer",
+    "url": "https://example.com/jobs/001",
+    "published_at": "2026-07-01T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-002",
+    "company_name": "Example Analytics Co",
+    "title": "Data Engineer",
+    "url": "https://example.com/jobs/002",
+    "published_at": "2026-06-20T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-003",
+    "company_name": "Example Analytics Co",
+    "title": "Data Engineer",
+    "url": "https://example.com/jobs/003",
+    "published_at": "2026-06-18T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-010",
+    "company_name": "Midmarket SaaS Ltd",
+    "title": "Business Intelligence Analyst",
+    "url": "https://example.com/jobs/010",
+    "published_at": "2026-05-01T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-020",
+    "company_name": "Stale Signal Inc",
+    "title": "Revenue Operations Manager",
+    "url": "https://example.com/jobs/020",
+    "published_at": "2026-01-10T09:00:00+00:00"
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-030",
+    "company_name": "No Date Corp",
+    "title": "Marketing Operations Lead",
+    "url": "https://example.com/jobs/030",
+    "published_at": null
+  },
+  {
+    "source": "fixture",
+    "source_id": "fx-040",
+    "company_name": "Irrelevant Widgets Inc",
+    "title": "Warehouse Forklift Operator",
+    "url": "https://example.com/jobs/040",
+    "published_at": "2026-07-12T09:00:00+00:00"
+  }
+]
