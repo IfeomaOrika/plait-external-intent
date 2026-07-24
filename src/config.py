@@ -173,20 +173,11 @@ TECH_SIGNATURES: dict[str, tuple[str, int, bool]] = {
 # Fit points are summed then clamped to this ceiling before normalizing to 100.
 FIT_POINTS_CEILING: int = 60
 
-# Reading the Google Tag Manager container.
-#
-# The first live run found exactly three analytics tools across twenty real
-# SaaS companies, while 11 of 20 ran GTM and 8 ran nothing else visible. That
-# is not a thin market, it is a tag manager doing its job: the real tools are
-# fired by GTM at runtime and never appear in the homepage HTML. Fit was
-# effectively measuring "do they use GTM".
-#
-# A GTM container is public. Fetching gtm.js for a container ID returns the tag
-# configuration, which names the vendors it fires. No scraping, no auth.
-GTM_READ_CONTAINER: bool = True
-GTM_CONTAINER_URL = "https://www.googletagmanager.com/gtm.js?id={}"
-GTM_ID_PATTERN = r"GTM-[A-Z0-9]{4,10}"
-GTM_MAX_CONTAINERS: int = 2  # a site can embed more than one; cap the fetches
+# Note: an earlier version also read each page's Google Tag Manager container
+# to find tools fired at runtime. It was removed because substring-matching a
+# container flags vendors that are present but switched off, which produced two
+# false positives on verification. Detection now reads the homepage HTML only.
+# See docs/WHAT_BROKE.md.
 
 # Legal/structural suffixes stripped before guessing a domain from a name.
 # The first live run tried "eflymarketplaceservicesgmbh.com" and failed, which

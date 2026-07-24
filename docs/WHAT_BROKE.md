@@ -38,19 +38,25 @@ Fix: a `RateLimited` exception, a budget check before the run starts, and a sepa
 
 **Verdict:** if your pipeline cannot distinguish "I looked and found nothing" from "I couldn't look," every coverage number you report is unreliable. This is the bug that made me take the whole missing data question seriously.
 
-## 4. Google Tag Manager was hiding almost every tool
+## 4. A tech detector I could not trust
 
 Across twenty real SaaS companies, homepage scanning found three analytics tools in total. PostHog once, Amplitude once, Google Analytics once. Meanwhile 11 of 20 ran Google Tag Manager and 8 ran nothing else visible.
 
-Twenty growing software companies do not run three analytics tools between them. GTM loads the real tools at runtime, and since I fetch raw HTML and never execute JavaScript, everything behind the tag manager was invisible. Fit was effectively measuring whether a company uses GTM.
+Twenty growing software companies do not run three analytics tools between them. GTM loads the real tools at runtime, and since I fetch raw HTML and never execute JavaScript, everything behind the tag manager was invisible.
 
-Fix: when a page has GTM, fetch the container's public configuration file and read the vendor list out of it. That surfaced Heap on Connie Health and Mixpanel on Beautiful.ai. Displacement targets went from 2 to 4 out of 20.
+So I added a step: when a page has GTM, fetch the container's public configuration file and match vendor names inside it. It looked like a win. It surfaced Heap on Connie Health and Mixpanel on Beautiful.ai, and displacement targets went from 2 to 4 out of 20.
 
-**Verdict:** if a detector returns an implausible answer, the detector is broken, not the market. Three tools across twenty SaaS companies should have looked wrong on sight.
+Then I checked the names by hand, and two of the four were false. Beautiful.ai's container held `hasMixpanel:false`, meaning Mixpanel was present as a switched-off template tag, not a running tool. Connie Health had no Heap on it at all. A GTM container carries multi-vendor tag templates, so a vendor's name sits in the text even when the tag is disabled, and substring matching cannot tell "enabled" from "mentioned."
+
+The tools that verified as real told the rest of the story. Amplitude on Surge AI was a live `amplitude.init` with an API key, and PostHog on Foxglove was a live `posthog.init`. Both were direct snippets in the page, and neither needed the container. Every confirmed detection came from the page, and every false one came from the container.
+
+Fix: remove container reading. Detection reads the homepage HTML only. Tools fired solely through GTM are now a known blind spot, which I accept, because a false displacement target is worse than a missed one.
+
+**Verdict:** a detector that cannot tell "configured and running" from "present in the code" is not measuring what you think. Verify its output against ground truth before you trust a single number it produces, and be most suspicious when it hands you the result you wanted.
 
 ## 5. Half the fit signal was measuring whether a company owns a website
 
-Once containers were readable the tool counts looked healthier, but the scores still did not discriminate. Google Analytics turned up on 60% of scored accounts and Tag Manager on 60%. Twelve of twenty companies had those two and nothing else.
+Even with tools detected, the scores did not discriminate. Google Analytics turned up on 60% of scored accounts and Tag Manager on 60%. Twelve of twenty companies had those two and nothing else.
 
 At 8 and 6 points, that combination scored 23 out of 100. Nearly a quarter of the fit signal for having a website.
 
@@ -110,7 +116,7 @@ Fix: the best post now counts in full and extras taper, 30% then 15%. One fresh 
 
 Runs took 3 to 7 minutes, almost all of it spent waiting. Enrichment ran one account at a time with a one second pause between unrelated hosts, so 25 accounts meant 25 sequential homepage fetches plus about 50 seconds of deliberate sleeping.
 
-Enrichment now runs across 8 workers, GTM containers are cached, and the sleeps between different hosts are gone. Each host still sees one or two requests, they were just being made one at a time. Runs finish in 39 seconds.
+Enrichment now runs across 8 workers, with a pooled HTTP session per worker and the sleeps between different hosts removed. Each host still sees one or two requests, they were just being made one at a time. Runs finish in under a minute.
 
 The sleeps that remain are the ones that matter: paging the same job API still pauses between calls.
 

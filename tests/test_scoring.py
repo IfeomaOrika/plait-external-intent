@@ -479,25 +479,17 @@ def test_baseline_tools_do_not_outweigh_category_tools():
         f"a competitor tool ({displacement}) must dominate GA+GTM ({baseline})")
 
 
-def test_gtm_ids_found_and_capped():
+def test_detect_tech_reads_the_page_only():
+    """Detection returns (labels, points) from the homepage HTML. It no longer
+    follows the GTM container, which flagged switched-off vendors as present."""
     import enrich_techstack
-    html = ('<script>(GTM-ABC1234)</script><script>GTM-XYZ9876</script>'
-            '<script>GTM-QQQ1111</script>')
-    ids = enrich_techstack.find_gtm_ids(html)
-    assert "GTM-ABC1234" in ids
-    assert len(ids) <= config.GTM_MAX_CONTAINERS
+    html = '<script src="https://cdn.amplitude.com/libs/analytics.js"></script>'
+    labels, points = enrich_techstack.detect_tech(html)
+    assert "Amplitude" in labels
+    assert points == 30
 
-
-def test_tools_inside_gtm_container_are_detected():
-    """The whole point: 8 of 20 companies showed GTM and nothing else."""
-    import enrich_techstack
-
-    container = 'var x="https://cdn.mxpnl.com/libs/mixpanel.js";var y="cdn.segment.com/a.js";'
-    labels, points, _ = enrich_techstack.detect_tech("<html></html>")
-    assert labels == [] and points == 0
-
-    real = enrich_techstack._match_signatures(container, [], set())
-    assert real > 0, "mixpanel and segment inside a container must be detected"
+    empty, zero = enrich_techstack.detect_tech("<html></html>")
+    assert empty == [] and zero == 0
 
 
 if __name__ == "__main__":

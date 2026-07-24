@@ -1,5 +1,7 @@
 # Plait External Intent
 
+*Ranks real B2B SaaS companies by how likely they are to need a product-analytics tool, from their hiring, tech stack, and GitHub activity.*
+
 The first time I ran this pipeline, my top account was a hospital. Second was a German metals holding company. Third was a job board, which sells job listings and does not buy analytics software.
 
 673 postings went in on that run and 7 companies came out. The code worked fine and the companies were real. But almost none of them would ever buy what I was selling (Plait - a SaaS analytics tool).
@@ -19,22 +21,29 @@ An account is worth calling when two things are true at the same time.
 1. The company is hiring someone to work on analytics, which means budget is moving right now.
 2. It already pays for a product analytics tool, which means it has bought into the category and just has to be switched rather than convinced.
 
-From my successful run:
+Here is the top of my latest run:
 
-- Foxglove is hiring a Data Platform engineer and runs PostHog.
-- Surge AI is hiring the same role and runs Amplitude.
-- Connie Health has the strongest hiring signal on the board and runs Heap.
+| Score | Account | Timing | Fit | Maturity | What's behind it |
+|---|---|---|---|---|---|
+| 60.0 | Foxglove | 52.8 | 53.3 | 100 | Hiring a Data Platform role, runs PostHog |
+| 53.0 | Surge AI | 52.9 | 53.3 | n/a | Hiring a Data Platform role, runs Amplitude |
+| 46.1 | String | 60.9 | 0 | 83.9 | Hiring a Data Platform role, no analytics tool found on the page |
+| 45.6 | Oscilar | 72.3 | 3.3 | 32 | Hiring a Data Engineer, no analytics tool found |
+| 44.0 | IPinfo.io | 52.7 | 0 | 100 | Hiring a Data Engineer, no analytics tool found |
+| 43.8 | Connie Health | 73.4 | 3.3 | 16 | Hiring an Analytics Engineer, no analytics tool found |
 
-All three posted those jobs in the last two weeks. All three already pay for a tool Plait would have to displace. That is the list this exists to produce.
+Foxglove and Surge AI are the two clean hits, and I checked both by hand against the live page. Both are hiring a data role and both already run a competitor's product analytics, PostHog and Amplitude, so they are switch-not-sell targets.
 
-There are 51 tests in this repo. Most of them are here because something shipped broken first.
+The rest rank on strong hiring and GitHub activity, but I could not detect an analytics tool on their sites, which is the near-zero fit column. So a real run gives a couple of confident targets and a tail a human still has to check.
+
+There are 50 tests in this repo. Most of them are here because something shipped broken first.
 
 ## The three signals I used
 
 | Signal | The question it answers | Where it comes from | Main tradeoff |
 |---|---|---|---|
 | **Timing** (weight: 55%) | Is this company spending on analytics right now? | Dated job posts for analytics and RevOps roles | A job post proves they spend on the problem. It doesn't prove they want a new tool, or that anything is wrong with their current one. |
-| **Fit** (weight: 30%) | Do they already care about the problem Plait solves? | Tools on the company homepage and inside its Google Tag Manager container | Only sees what ships in the HTML, so a JavaScript-rendered site looks empty. |
+| **Fit** (weight: 30%) | Do they already care about the problem Plait solves? | Analytics and marketing tools detected in the company's homepage HTML | Only sees what ships in the HTML, so a JavaScript-rendered site looks empty. |
 | **Maturity** (weight: 15%) | Could they self-serve a technical tool? | Public GitHub org activity | Depends on finding a public GitHub org, which most companies outside the tech space don't have. |
 
 The percentages are how much each signal counts toward an account's final score. Timing leads because it is the only one of the three with a date on it. Fit and maturity support it. You can change all three in `config.py`.
@@ -43,7 +52,7 @@ The percentages are how much each signal counts toward an account's final score.
 
 ```
 collect job posts  ->  group into accounts + score timing
-   ->  enrich the top N by timing (homepage, GTM container, GitHub)
+   ->  enrich the top N by timing (homepage, GitHub)
       ->  blend into external_intent_score  ->  ranked CSV + JSON
 ```
 
@@ -105,29 +114,15 @@ Every tool I find on a company's site adds points. I total them, cap the total a
 
 The last two score almost nothing on purpose. Each one showed up on 60% of the accounts I scored, and a tool that common can't separate one company from the next. It just means they have a website. I had them higher at first, and twelve companies running only GA and GTM scored 23 out of 100 for it, so I cut them down.
 
-**Reading the tag manager**
-
-My first homepage scan didn't work. When I ran it across twenty SaaS companies, it came back with only three analytics tools in total: PostHog on one company, Amplitude on another, Google Analytics on a third. That didn't make sense, because twenty growing software companies run far more analytics than that between them, so the tools had to be there and the scan had to be missing them.
-
-They were hidden inside Google Tag Manager. Rather than load each analytics tool directly, most of these companies load a single piece of GTM code, and GTM then pulls in the real tools, Mixpanel, Heap, HubSpot and the rest, but only once the page is running in a live browser. My scan reads the raw HTML and never runs it, so at that moment none of those tools exist on the page yet. All it can see is GTM itself.
-
-The fix is to go straight to the source. Every GTM setup has a public configuration file that lists the tools it loads, and the pipeline now fetches that file whenever it sees GTM on a page:
-
-```
-https://www.googletagmanager.com/gtm.js?id=GTM-XXXXXXX
-```
-
-There is nothing private about reading it. Your browser downloads the exact same file on every visit, because it needs that list to know which tools to fire. The pipeline just reads the list instead of running it, and matches the same tool signatures against what it finds.
-
-That one change is what made fit usable. Reading containers surfaced Heap on Connie Health and Mixpanel on Beautiful.ai, neither of which the homepage scan could see, and the number of companies already running a competitor's tool went from two to four out of twenty.
-
 **What it misses**
 
-The whole approach depends on the tools being visible in the page I download, and sometimes they aren't.
+Detection reads the homepage HTML and matches known tool fingerprints. It only sees what is actually in the page I download, and there are three ways a real tool stays hidden.
 
-Some sites send an almost-empty page and then build the real content in your browser afterward, using JavaScript. Since I read the page as it arrives and never run that JavaScript, those sites look blank to me, and a company that actually runs five tools gets a fit of 0. Radical Numerics is the example sitting in the current output.
+Some sites send an almost-empty page and then build the real content in your browser afterward, using JavaScript. Since I read the page as it arrives and never run that JavaScript, those sites look blank to me, and a company that runs five tools gets a fit of 0. Radical Numerics is the example sitting in the current output.
 
-The rest comes down to how detection works. I match each tool against a fixed list of known fingerprints (`TECH_SIGNATURES` in the code), so I only find tools I already know how to recognize. A tool that runs on the company's own servers never puts anything on the page I fetch, and a company can route a tool through its own domain to get past ad blockers, which hides the vendor's fingerprint from me.
+Tools loaded only through Google Tag Manager are also invisible. GTM fires them at runtime, so they never appear in the raw HTML. I tried reading the GTM container to recover them and rolled it back, because a container lists vendors it can fire even when they are switched off, so it flagged tools that were not running. That whole story is [WHAT_BROKE #4](docs/WHAT_BROKE.md).
+
+And I only recognize fingerprints on my list. A tool that runs on the company's own servers never puts anything on the page, and a company can route a tool through its own domain to get past ad blockers, which hides the vendor from me.
 
 So a fit of 0 doesn't prove a clean stack. It can also mean I couldn't see what's there.
 
@@ -151,7 +146,7 @@ Surge AI is the example: it has a public org, but it has been quiet for months. 
 
 **What it misses**
 
-Coverage is partial, and worse, it is biased. The last run found orgs for 19 of 25 accounts, which sounds strong until you remember where those accounts came from: Hacker News, about the most GitHub-friendly crowd there is. Against a normal B2B list, where plenty of good-fit companies have no public code, expect far lower coverage.
+Coverage is partial, and worse, it is biased. The last run found orgs for 18 of 25 accounts, which sounds strong until you remember where those accounts came from: Hacker News, about the most GitHub-friendly crowd there is. Against a normal B2B list, where plenty of good-fit companies have no public code, expect far lower coverage.
 
 There is also a ceiling on how much I can check at once. Without a login token, GitHub allows only 60 requests an hour, and each account uses about four of them, so I run out after roughly 15 accounts. Setting a `GITHUB_TOKEN` raises that to 5,000 an hour. Without one, the rest of the accounts go unchecked, and the output says exactly that: they are marked unchecked, not marked as having no org.
 
@@ -217,9 +212,9 @@ The JSON keeps the evidence, so any score can be traced back to what produced it
 {
   "company_name": "Foxglove",
   "domain": "foxglove.dev",
-  "external_intent_score": 68.3,
-  "timing_score": 65.1,
-  "fit_score": 58.3,
+  "external_intent_score": 60.0,
+  "timing_score": 52.8,
+  "fit_score": 53.3,
   "maturity_score": 100.0,
   "open_roles": [
     {
@@ -229,13 +224,12 @@ The JSON keeps the evidence, so any score can be traced back to what produced it
       "role_weight": 0.9
     }
   ],
-  "tech_detected": ["Google Tag Manager", "PostHog", "Google Analytics"],
-  "github": {"org": "foxglove", "active_repos_90d": 30, "total_stars": 1594},
-  "coverage": {"signals_used": ["timing", "fit", "maturity"], "github_checked": true}
+  "tech_detected": ["Google Tag Manager", "PostHog"],
+  "github": {"org": "foxglove", "active_repos_90d": 30, "total_stars": 1612}
 }
 ```
 
-No part of that score is a black box. The 68.3 comes from a job post with a date on it, three tools I can name, and a GitHub org you can go look at.
+No part of that score is a black box. The 60.0 comes from a dated job post, tools I can name off the page, and a GitHub org you can go look at.
 
 ## Tune the judgment
 
@@ -272,7 +266,7 @@ If you disagree with a score, that is the file to argue with. These numbers are 
 python tests/test_scoring.py      # no network needed
 ```
 
-51 tests, covering recency decay, posting volume, dedupe, the recruiter blocklist, name guessability, domain verification, GTM container reading, the abstention rules, rate limit handling, and the blend.
+50 tests, covering recency decay, posting volume, dedupe, the recruiter blocklist, name guessability, domain verification, tech detection, the abstention rules, rate limit handling, and the blend.
 
 Most are regression tests with a real failure behind them. `test_rate_limit_is_not_reported_as_org_absent` exists because that bug reported 0 of 25 orgs found when the real answer was 19.
 
@@ -282,7 +276,7 @@ src/
 ├── schema.py            # JobPosting + Account (merge-ready)
 ├── collect_jobs.py      # HN Who is hiring, Remotive, RemoteOK, dedupe
 ├── build_accounts.py    # posts -> accounts + timing, recruiter blocklist
-├── enrich_techstack.py  # homepage + GTM container -> fit
+├── enrich_techstack.py  # homepage tech detection -> fit
 ├── enrich_github.py     # org activity -> maturity, rate limit handling
 ├── score.py             # blend + merge-ready output
 └── pipeline.py          # orchestrator

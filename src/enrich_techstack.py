@@ -169,51 +169,6 @@ def fetch_homepage(domain: str) -> str | None:
     return None
 
 
-def find_gtm_ids(html: str) -> list[str]:
-    """Pull GTM container IDs out of a page."""
-    ids = []
-    for match in re.findall(config.GTM_ID_PATTERN, html, re.I):
-        gid = match.upper()
-        if gid not in ids:
-            ids.append(gid)
-    return ids[: config.GTM_MAX_CONTAINERS]
-
-
-_gtm_cache: dict[str, str | None] = {}
-_gtm_lock = threading.Lock()
-
-
-def fetch_gtm_container(gtm_id: str) -> str | None:
-    """Fetch a GTM container's public config, once per container ID.
-
-    A container is served to any visitor by design -- the browser has to read it
-    to fire the tags. So this is the same public data a page load would get,
-    just without executing it.
-
-    Cached because every container fetch hits the same host, and companies do
-    share container IDs across their marketing and docs sites. The cache is the
-    only reason fanning this out doesn't turn into repeat traffic at Google.
-    """
-    with _gtm_lock:
-        if gtm_id in _gtm_cache:
-            return _gtm_cache[gtm_id]
-
-    body: str | None = None
-    try:
-        resp = _session().get(
-            config.GTM_CONTAINER_URL.format(gtm_id),
-            timeout=(config.CONNECT_TIMEOUT, config.REQUEST_TIMEOUT),
-        )
-        if resp.status_code < 400 and resp.text:
-            body = resp.text
-    except requests.RequestException:
-        body = None
-
-    with _gtm_lock:
-        _gtm_cache[gtm_id] = body
-    return body
-
-
 def _match_signatures(blob: str, labels: list[str], seen: set[str]) -> int:
     points = 0
     lowered = blob.lower()
@@ -225,29 +180,23 @@ def _match_signatures(blob: str, labels: list[str], seen: set[str]) -> int:
     return points
 
 
-def detect_tech(html: str) -> tuple[list[str], int, bool]:
-    """Return (labels_detected, raw_points, looked_inside_gtm).
+def detect_tech(html: str) -> tuple[list[str], int]:
+    """Return (labels_detected, raw_points) from the homepage HTML alone.
 
-    Scans the homepage, then follows any GTM container and scans that too.
-    Without the second step this function mostly detects GTM itself: on the
-    first live run it found PostHog once, Amplitude once and GA once across
-    twenty real SaaS companies, because everything else was inside the tag
-    manager.
+    An earlier version also fetched each page's Google Tag Manager container
+    and matched vendor names inside it. That produced false positives: a
+    container carries multi-vendor tag templates, so "mixpanel" appears in the
+    text even when the tag is switched off (hasMixpanel:false). On verification,
+    two of the tools it surfaced (Mixpanel on Beautiful.ai, Heap on Connie
+    Health) were not actually running. Every tool that verified as real, like
+    Amplitude on Surge AI and PostHog on Foxglove, was a direct init snippet in
+    the page. So detection now reads the page and nothing else. See
+    docs/WHAT_BROKE.md.
     """
     labels: list[str] = []
     seen: set[str] = set()
     points = _match_signatures(html, labels, seen)
-
-    looked_inside = False
-    if config.GTM_READ_CONTAINER:
-        for gtm_id in find_gtm_ids(html):
-            container = fetch_gtm_container(gtm_id)
-            if not container:
-                continue
-            looked_inside = True
-            points += _match_signatures(container, labels, seen)
-
-    return labels, points, looked_inside
+    return labels, points
 
 
 def _enrich_one(acct: Account) -> str:
@@ -290,18 +239,14 @@ def _enrich_one(acct: Account) -> str:
 
     acct.domain = domain
     acct.coverage["domain_found"] = True
-    labels, points, looked_inside_gtm = detect_tech(html)
+    labels, points = detect_tech(html)
     acct.tech_detected = labels
-    acct.coverage["gtm_container_read"] = looked_inside_gtm
     clamped = min(points, config.FIT_POINTS_CEILING)
     acct.fit_score = round(clamped / config.FIT_POINTS_CEILING * 100, 1)
-    # Raw points before clamping, kept so the ceiling can be calibrated
-    # against real data. FIT_POINTS_CEILING was set when GTM was hiding
-    # every tool; reading containers may push scores past it and flatten
-    # the top of the range.
+    # Raw points before clamping, kept so the ceiling can be calibrated.
     acct.coverage["fit_points_raw"] = points
     acct.coverage["fit_clamped"] = points > config.FIT_POINTS_CEILING
-    return "gtm_read" if looked_inside_gtm else "scored"
+    return "scored"
 
 
 def enrich(accounts: list[Account], limit: int | None = None) -> list[Account]:
@@ -322,7 +267,7 @@ def enrich(accounts: list[Account], limit: int | None = None) -> list[Account]:
     tally = Counter(outcomes)
     elapsed = time.monotonic() - started
     print(f"[techstack] checked {len(todo)} accounts in {elapsed:.0f}s "
-          f"({workers} workers), read {tally['gtm_read']} GTM containers | "
-          f"skipped {tally['not_guessable']} names too generic to guess, "
-          f"rejected {tally['rejected']} guesses that didn't name the company")
+          f"({workers} workers) | skipped {tally['not_guessable']} names too "
+          f"generic to guess, rejected {tally['rejected']} guesses that didn't "
+          f"name the company")
     return accounts
