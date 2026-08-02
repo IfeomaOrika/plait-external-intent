@@ -1,18 +1,14 @@
 # Plait External Intent
 
-*Ranks real B2B SaaS companies by how likely they are to need a product-analytics tool, from their hiring, tech stack, and GitHub activity.*
+*Ranks B2B SaaS  by how likely they are to need a product-analytics tool, hiring data, tech stack, and GitHub activity.*
 
 The first time I ran this pipeline, my top account was a hospital. Second was a German metals holding company. Third was a job board, which sells job listings and does not buy analytics software.
 
 673 postings went in on that run and 7 companies came out. The code worked fine and the companies were real. But almost none of them would ever buy what I was selling (Plait - a SaaS analytics tool).
 
-[What Sales Sees](https://github.com/IfeomaOrika/what-sales-sees), my last project, captures product usage, scores it, and routes the result into HubSpot. It works, but the usage is invented. There were no real users, so I generated the signups and clicks myself.
+[What Sales Sees](https://github.com/IfeomaOrika/what-sales-sees), my last project, captures product usage, scores it, and routes the result into HubSpot. It works, but the usage is invented. 
 
-That shows the scoring logic runs. It doesn't show the approach works on real companies I don't control, and that is the part worth proving.
-
-So this project uses only real public data, with real companies, dated job posts, real tech stacks, and real GitHub orgs. The only invented thing in this repo is Plait, the SaaS analytics product I score these accounts against.
-
-Below I break down what the pipeline collects, how each signal is scored, where it still gets things wrong, and when you should not use this approach at all.
+So this project uses real public data. The only invented thing in this repo is Plait, the SaaS analytics product I score these accounts against.
 
 ## What a good run looks like
 
@@ -32,12 +28,6 @@ Here is the top of my latest run:
 | 44.0 | IPinfo.io | 52.7 | 0 | 100 | Hiring a Data Engineer, no analytics tool found |
 | 43.8 | Connie Health | 73.4 | 3.3 | 16 | Hiring an Analytics Engineer, no analytics tool found |
 
-Foxglove and Surge AI are the two clean hits, and I checked both by hand against the live page. Both are hiring a data role and both already run a competitor's product analytics, PostHog and Amplitude, so they are switch-not-sell targets.
-
-The rest rank on strong hiring and GitHub activity, but I could not detect an analytics tool on their sites, which is the near-zero fit column. So a real run gives a couple of confident targets and a tail a human still has to check.
-
-There are 50 tests in this repo. Most of them are here because something shipped broken first.
-
 ## The three signals I used
 
 | Signal | The question it answers | Where it comes from | Main tradeoff |
@@ -56,7 +46,7 @@ collect job posts  ->  group into accounts + score timing
       ->  blend into external_intent_score  ->  ranked CSV + JSON
 ```
 
-Job posts come from [Hacker News "Who is hiring?"](https://news.ycombinator.com/submitted?id=whoishiring) via the free Algolia API, plus [Remotive](https://remotive.com/api/remote-jobs) and [RemoteOK](https://remoteok.com/api). All three hand back public JSON, so there's no scraping.
+Job posts come from [Hacker News "Who is hiring?"](https://news.ycombinator.com/submitted?id=whoishiring) via the free Algolia API, plus [Remotive](https://remotive.com/api/remote-jobs) and [RemoteOK](https://remoteok.com/api). They return public JSON, so there's no scraping.
 
 ## Timing: is this company spending right now?
 
@@ -66,7 +56,7 @@ A dated job post is a public, timestamped statement that a company is spending m
 
 **How it's scored**
 
-A post's score comes from two things: how senior the role is, and how recently it went up.
+A post's score comes from two things: Seniority (how senior the role is), and Recency (how recently it went up).
 
 Seniority is captured by a role weight, a number between 0 and 1 that I give each title based on how strong a buying signal it is.
 
@@ -82,7 +72,7 @@ Recency then reduces that weight as the post ages, on a 30 day half-life. That m
 value = role_weight * 0.5 ** (age_days / 30)
 ```
 
-I multiply the result by 100 so the score lands on a 0 to 100 scale instead of a decimal. So a Head of RevOps posted today has a weight of 1.0 and no age, and scores 100. The same role posted 75 days ago has decayed to about 0.18, and scores 18. A three month old req is weak evidence the role is still open, and the decay is what builds that in.
+I multiply the result by 100 so the score lands on a 0 to 100 scale instead of a decimal. So a Head of RevOps posted today has a weight of 1.0 and no age, and scores 100. The same role posted 75 days ago has decayed to about 0.18, and scores 18. A three month old req is weak evidence because the role is still open.
 
 A company that posts more than one relevant role should count for more, since a company hiring three data people is scaling harder than one hiring a single analyst. So the extra posts add to the score, but each one adds less than the last: the strongest counts in full, the second at 30%, the third at 15%, and the rest are ignored. Without that taper, one company posting ten jobs would top the board on sheer volume, which is not the same thing as strong intent.
 
@@ -112,17 +102,19 @@ Every tool I find on a company's site adds points. I total them, cap the total a
 - Marketo 15, Hotjar 8.
 - Google Analytics 3, Tag Manager 2.
 
-The last two score almost nothing on purpose. Each one showed up on 60% of the accounts I scored, and a tool that common can't separate one company from the next. It just means they have a website. I had them higher at first, and twelve companies running only GA and GTM scored 23 out of 100 for it, so I cut them down.
+The last two score almost nothing on purpose. Each one showed up on 60% of the accounts I scored, and a tool that common can't separate one company from the next. It just means they have a website. 
+
+P.S. I had them higher at first, and twelve companies running only GA and GTM scored 23 out of 100 for it, so I cut them down.
 
 **What it misses**
 
 Detection reads the homepage HTML and matches known tool fingerprints. It only sees what is actually in the page I download, and there are three ways a real tool stays hidden.
 
-Some sites send an almost-empty page and then build the real content in your browser afterward, using JavaScript. Since I read the page as it arrives and never run that JavaScript, those sites look blank to me, and a company that runs five tools gets a fit of 0. Radical Numerics is the example sitting in the current output.
+1. Some sites send an almost-empty page and then build the real content in your browser  afterward, using JavaScript. Since I read the page as it arrives and never run that JavaScript, those sites look blank to me, and a company that runs five tools gets a fit of 0. Radical Numerics is the example sitting in the current output.
 
-Tools loaded only through Google Tag Manager are also invisible. GTM fires them at runtime, so they never appear in the raw HTML. I tried reading the GTM container to recover them and rolled it back, because a container lists vendors it can fire even when they are switched off, so it flagged tools that were not running. That whole story is [WHAT_BROKE #4](docs/WHAT_BROKE.md).
+2. Tools loaded only through Google Tag Manager are also invisible. GTM fires them at runtime, so they never appear in the raw HTML. I tried reading the GTM container to recover them and rolled it back, because a container lists vendors it can fire even when they are switched off, so it flagged tools that were not running. That whole story is [WHAT_BROKE #4](docs/WHAT_BROKE.md).
 
-And I only recognize fingerprints on my list. A tool that runs on the company's own servers never puts anything on the page, and a company can route a tool through its own domain to get past ad blockers, which hides the vendor from me.
+3. And I only recognize fingerprints on my list. A tool that runs on the company's own servers never puts anything on the page, and a company can route a tool through its own domain to get past ad blockers, which hides the vendor from me.
 
 So a fit of 0 doesn't prove a clean stack. It can also mean I couldn't see what's there.
 
@@ -146,24 +138,14 @@ Surge AI is the example: it has a public org, but it has been quiet for months. 
 
 **What it misses**
 
-Coverage is partial, and worse, it is biased. The last run found orgs for 18 of 25 accounts, which sounds strong until you remember where those accounts came from: Hacker News, about the most GitHub-friendly crowd there is. Against a normal B2B list, where plenty of good-fit companies have no public code, expect far lower coverage.
+Coverage is partial, and biased. The last run found orgs for 18 of 25 accounts, which sounds strong until you remember that this accounts came from Hacker News, about the most GitHub-friendly crowd there is. Against a normal B2B list, where plenty of good-fit companies have no public code, expect far lower coverage.
 
 There is also a ceiling on how much I can check at once. Without a login token, GitHub allows only 60 requests an hour, and each account uses about four of them, so I run out after roughly 15 accounts. Setting a `GITHUB_TOKEN` raises that to 5,000 an hour. Without one, the rest of the accounts go unchecked, and the output says exactly that: they are marked unchecked, not marked as having no org.
 
 ## When a signal can't be measured
 
-A signal can be blank for two very different reasons, and this is the one distinction I would defend hardest:
-
-- **I looked and found nothing.** I fetched the homepage and it ran no tools. That is a real result.
-- **I couldn't look at all.** I never found the company's website, so I never fetched a page. That is not a result, it is a gap.
-
-Treating those the same broke an early version. It filled in the blanks by leaning harder on whatever signals were left, so an account with great timing and a blank fit got judged on timing alone and shot to the top, rewarded for the fact that I never managed to check it.
-
-Connie Health showed the problem. It had the best hiring signal on the board but ranked ninth, because it was one of the few I actually measured on fit, and it scored low. The accounts above it simply hadn't been checked. Being looked at could only hurt you.
-
-So now the two blanks are handled by why they happened:
-
-- **No website found, so I don't score the account.** I can't judge fit without a page, so instead of guessing I set it aside on a "come back to this" list with the reason:
+- **I looked and found nothing.** I fetched the homepage and it ran no tools. 
+- **I couldn't look at all.** never found the company's website, so never fetched a page. That is not a result, it is a gap. I can't judge fit without a page, so instead of guessing I set it aside on a "come back to this" list with the reason:
 
 ```
 6 enriched accounts could not be scored because no domain resolved.
@@ -240,14 +222,13 @@ Everything that encodes an opinion is in `src/config.py`:
 - `POSTING_CONTRIBUTIONS` decides what a second and third open role are worth
 - `TECH_SIGNATURES` decides which tools signal fit and which count as displacement
 - `WEIGHTS` sets the blend between timing, fit and maturity
-
-If you disagree with a score, that is the file to argue with. These numbers are judgment, not measurement, and I would rather they sit in one place where you can see them than be buried in the code.
+- 
 
 ## Where it still gets things wrong
 
-**It has no idea what a company sells.** Conservation Metrics is a nonprofit with an active GitHub org and a real data hire, so it earns a good score honestly and will never buy Plait. City of Hope is a hospital. Nothing here reads what a company does for money, so narrowing the list to companies that would actually buy is still manual work.
+**It has no idea what a company sells.** Conservation Metrics is a nonprofit with an active GitHub org and a real data hire, so it earns a good score honestly and will never buy Plait.  Nothing here reads what a company does for money, so narrowing the list to companies that would actually buy is still manual work.
 
-**Single-word company names can't be resolved.** "Tower" guesses tower.com, and the word tower is obviously on tower.com, so verifying it that way is circular. Names like Tower, Baton and Kadoa get held back unless the post states a URL. That drops real single-word brands like Scribd too. Telling Scribd from Tower needs a dictionary, and a wrong company in the top ten is worse than a missing one.
+**Single-word company names can't be resolved.** "Tower" guesses tower.com, and the word tower is obviously on tower.com, so verifying it that way is circular. Names like Tower, Baton and Kadoa get held back unless the post states a URL. That drops real single-word brands like Scribd too. 
 
 **Company names come out of freeform text.** Hacker News posts are prose, so names get parsed from lines like `Acme | Analytics Engineer | Remote`. It handles the common shapes and it will mangle unusual ones.
 
