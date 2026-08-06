@@ -10,6 +10,9 @@ The first time I ran this pipeline, my top account was a hospital. Second was a 
 
 So this project uses real public data. The only invented thing in this repo is Plait, the SaaS analytics product I score these accounts against.
 
+<img width="1433" height="431" alt="image" src="https://github.com/user-attachments/assets/08e1eaf2-2ae6-40cb-b421-8782eeefced9" />
+
+
 ## What a good run looks like
 
 An account is worth calling when two things are true at the same time.
