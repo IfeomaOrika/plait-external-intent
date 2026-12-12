@@ -1,5 +1,7 @@
 # Plait External Intent
 
+**Live page:** [ifeomaorika.github.io/plait-external-intent](https://ifeomaorika.github.io/plait-external-intent/)
+
 *Ranks B2B SaaS  by how likely they are to need a product-analytics tool, hiring data, tech stack, and GitHub activity.*
 
 The first time I ran this pipeline, my top account was a hospital. Second was a German metals holding company. Third was a job board, which sells job listings and does not buy analytics software.
